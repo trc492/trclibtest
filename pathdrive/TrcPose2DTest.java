@@ -267,9 +267,10 @@ public class TrcPose2DTest
     }
 
     /**
-     * Verifies a local translation at 90 degrees clockwise.
-     * With TrcLib's coordinate convention (+X right, +Y forward,
-     * clockwise-positive heading), local +Y maps to global +X.
+     * Verifies a local translation at the cardinal headings.
+     * With TrcLib's coordinate convention (WPILib: +X forward, +Y left,
+     * counter-clockwise-positive heading), at heading 90 local +X maps to
+     * global +Y.
      */
     @Test
     public void testTranslatePoseCardinalHeadings()
@@ -283,7 +284,7 @@ public class TrcPose2DTest
         pose = new TrcPose2D(10.0, 20.0, 90.0);
 
         assertPoseEquals(
-            new TrcPose2D(14.0, 17.0, 90.0),
+            new TrcPose2D(6.0, 23.0, 90.0),
             pose.translatePose(3.0, 4.0));
 
         pose = new TrcPose2D(10.0, 20.0, 180.0);
@@ -295,14 +296,14 @@ public class TrcPose2DTest
         pose = new TrcPose2D(10.0, 20.0, 270.0);
 
         assertPoseEquals(
-            new TrcPose2D(6.0, 23.0, 270.0),
+            new TrcPose2D(14.0, 17.0, 270.0),
             pose.translatePose(3.0, 4.0));
     }
 
     /**
      * Verifies a non-cardinal local translation.
      * This calculation is deliberately performed independently rather than
-     * using TrcUtil.rotateCW(), so the test does not duplicate the
+     * using TrcUtil.rotateCCW(), so the test does not duplicate the
      * implementation being tested.
      */
     @Test
@@ -312,8 +313,8 @@ public class TrcPose2DTest
         TrcPose2D translated = pose.translatePose(4.0, 6.0);
 
         double angleRad = Math.toRadians(30.0);
-        double expectedX = 10.0 + 4.0 * Math.cos(angleRad) + 6.0 * Math.sin(angleRad);
-        double expectedY = 20.0 - 4.0 * Math.sin(angleRad) + 6.0 * Math.cos(angleRad);
+        double expectedX = 10.0 + 4.0 * Math.cos(angleRad) - 6.0 * Math.sin(angleRad);
+        double expectedY = 20.0 + 4.0 * Math.sin(angleRad) + 6.0 * Math.cos(angleRad);
 
         assertEquals(expectedX, translated.x, EPSILON);
         assertEquals(expectedY, translated.y, EPSILON);
@@ -341,8 +342,8 @@ public class TrcPose2DTest
         TrcPose2D rotated = pose.rotate(30.0);
 
         double angleRad = Math.toRadians(30.0);
-        double expectedX = 10.0 * Math.cos(angleRad) + 5.0 * Math.sin(angleRad);
-        double expectedY = -10.0 * Math.sin(angleRad) + 5.0 * Math.cos(angleRad);
+        double expectedX = 10.0 * Math.cos(angleRad) - 5.0 * Math.sin(angleRad);
+        double expectedY = 10.0 * Math.sin(angleRad) + 5.0 * Math.cos(angleRad);
 
         assertEquals(expectedX, rotated.x, EPSILON);
         assertEquals(expectedY, rotated.y, EPSILON);
@@ -366,7 +367,7 @@ public class TrcPose2DTest
             pose.rotate(0.0));
 
         assertPoseEquals(
-            new TrcPose2D(4.0, -3.0, 10.0),
+            new TrcPose2D(-4.0, 3.0, 10.0),
             pose.rotate(90.0));
 
         assertPoseEquals(
@@ -374,7 +375,7 @@ public class TrcPose2DTest
             pose.rotate(180.0));
 
         assertPoseEquals(
-            new TrcPose2D(-4.0, 3.0, 10.0),
+            new TrcPose2D(4.0, -3.0, 10.0),
             pose.rotate(270.0));
     }
 
@@ -388,7 +389,7 @@ public class TrcPose2DTest
         TrcPose2D rotated = pose.rotate(-90.0);
 
         assertPoseEquals(
-            new TrcPose2D(-4.0, 3.0, 20.0),
+            new TrcPose2D(4.0, -3.0, 20.0),
             rotated);
     }
 
@@ -399,8 +400,8 @@ public class TrcPose2DTest
         TrcPose2D rotated = pose.rotatePose(30.0);
 
         double angleRad = Math.toRadians(30.0);
-        double expectedX = 10.0 * Math.cos(angleRad) + 5.0 * Math.sin(angleRad);
-        double expectedY = -10.0 * Math.sin(angleRad) + 5.0 * Math.cos(angleRad);
+        double expectedX = 10.0 * Math.cos(angleRad) - 5.0 * Math.sin(angleRad);
+        double expectedY = 10.0 * Math.sin(angleRad) + 5.0 * Math.cos(angleRad);
 
         assertEquals(expectedX, rotated.x, EPSILON);
         assertEquals(expectedY, rotated.y, EPSILON);
@@ -423,7 +424,7 @@ public class TrcPose2DTest
             pose.rotatePose(0.0));
 
         assertPoseEquals(
-            new TrcPose2D(4.0, -3.0, 100.0),
+            new TrcPose2D(-4.0, 3.0, 100.0),
             pose.rotatePose(90.0));
 
         assertPoseEquals(
@@ -431,7 +432,7 @@ public class TrcPose2DTest
             pose.rotatePose(180.0));
 
         assertPoseEquals(
-            new TrcPose2D(-4.0, 3.0, 280.0),
+            new TrcPose2D(4.0, -3.0, 280.0),
             pose.rotatePose(270.0));
     }
 
@@ -445,7 +446,7 @@ public class TrcPose2DTest
         TrcPose2D rotated = pose.rotatePose(-90.0);
 
         assertPoseEquals(
-            new TrcPose2D(-4.0, 3.0, -70.0),
+            new TrcPose2D(4.0, -3.0, -70.0),
             rotated);
     }
 
@@ -461,7 +462,7 @@ public class TrcPose2DTest
         TrcPose2D globalPose = robotPose.addRelativePose(relativePose);
 
         assertPoseEquals(
-            new TrcPose2D(12.0, 5.0, 135.0),
+            new TrcPose2D(8.0, 5.0, 135.0),
             globalPose);
 
         robotPose = new TrcPose2D(10.0, 20.0, 30.0);
@@ -471,9 +472,9 @@ public class TrcPose2DTest
 
         double angleRad = Math.toRadians(30.0);
         double expectedX =
-            10.0 + 4.0 * Math.cos(angleRad) + 6.0 * Math.sin(angleRad);
+            10.0 + 4.0 * Math.cos(angleRad) - 6.0 * Math.sin(angleRad);
         double expectedY =
-            20.0 - 4.0 * Math.sin(angleRad) + 6.0 * Math.cos(angleRad);
+            20.0 + 4.0 * Math.sin(angleRad) + 6.0 * Math.cos(angleRad);
 
         assertEquals(expectedX, globalPose.x, EPSILON);
         assertEquals(expectedY, globalPose.y, EPSILON);
@@ -522,7 +523,7 @@ public class TrcPose2DTest
         TrcPose2D relativePose = target.relativeTo(reference);
 
         assertPoseEquals(
-            new TrcPose2D(-5.0, 0.0, 45.0),
+            new TrcPose2D(5.0, 0.0, 45.0),
             relativePose);
     }
 
@@ -539,7 +540,7 @@ public class TrcPose2DTest
         TrcPose2D relativePose = targetPose.relativeTo(robotPose, true);
 
         assertPoseEquals(
-            new TrcPose2D(-5.0, 0.0, 45.0),
+            new TrcPose2D(5.0, 0.0, 45.0),
             relativePose);
     }
 
@@ -556,7 +557,7 @@ public class TrcPose2DTest
 
         TrcPose2D relativePose = target.relativeTo(reference, false);
 
-        assertEquals(-5.0, relativePose.x, EPSILON);
+        assertEquals(5.0, relativePose.x, EPSILON);
         assertEquals(0.0, relativePose.y, EPSILON);
         assertEquals(135.0, relativePose.angle, EPSILON);
     }
@@ -597,7 +598,7 @@ public class TrcPose2DTest
         TrcPose2D inverse = pose.inverse();
 
         assertPoseEquals(
-            new TrcPose2D(5.0, 0.0, -90.0),
+            new TrcPose2D(-5.0, 0.0, -90.0),
             inverse);
     }
 
@@ -614,9 +615,9 @@ public class TrcPose2DTest
         double angleRad = Math.toRadians(pose.angle);
 
         double expectedX =
-            -pose.x * Math.cos(angleRad) + pose.y * Math.sin(angleRad);
+            -pose.x * Math.cos(angleRad) - pose.y * Math.sin(angleRad);
         double expectedY =
-            -pose.x * Math.sin(angleRad) - pose.y * Math.cos(angleRad);
+            pose.x * Math.sin(angleRad) - pose.y * Math.cos(angleRad);
 
         assertEquals(expectedX, inverse.x, EPSILON);
         assertEquals(expectedY, inverse.y, EPSILON);

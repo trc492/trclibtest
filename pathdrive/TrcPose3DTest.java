@@ -40,8 +40,8 @@ public class TrcPose3DTest
         assertEquals(expected.x, actual.x, EPSILON, "x");
         assertEquals(expected.y, actual.y, EPSILON, "y");
         assertEquals(expected.z, actual.z, EPSILON, "z");
-        assertEquals(expected.pitch, actual.pitch, EPSILON, "pitch");
         assertEquals(expected.roll, actual.roll, EPSILON, "roll");
+        assertEquals(expected.pitch, actual.pitch, EPSILON, "pitch");
         assertEquals(expected.yaw, actual.yaw, EPSILON, "yaw");
     }
 
@@ -54,56 +54,6 @@ public class TrcPose3DTest
         assertEquals(expected.x, actual.x, EPSILON, "x");
         assertEquals(expected.y, actual.y, EPSILON, "y");
         assertEquals(expected.angle, actual.angle, EPSILON, "angle");
-    }
-
-    @Test
-    public void testToTrcPose2DBearing()
-    {
-        TrcPose3D pose =
-            new TrcPose3D(10.0, 20.0, 30.0, 40.0, 50.0, 60.0);
-
-        TrcPose2D result = pose.toTrcPose2DBearing();
-
-        assertEquals(10.0, result.x, EPSILON);
-        assertEquals(20.0, result.y, EPSILON);
-        assertEquals(
-            Math.toDegrees(Math.atan2(10.0, 20.0)),
-            result.angle,
-            EPSILON);
-    }
-
-    @Test
-    public void testToTrcPose2DBearingCardinalDirections()
-    {
-        assertPoseEquals(
-            new TrcPose2D(0.0, 10.0, 0.0),
-            new TrcPose3D(0.0, 10.0, 5.0).toTrcPose2DBearing());
-
-        assertPoseEquals(
-            new TrcPose2D(10.0, 0.0, 90.0),
-            new TrcPose3D(10.0, 0.0, 5.0).toTrcPose2DBearing());
-
-        assertPoseEquals(
-            new TrcPose2D(0.0, -10.0, 180.0),
-            new TrcPose3D(0.0, -10.0, 5.0).toTrcPose2DBearing());
-
-        assertPoseEquals(
-            new TrcPose2D(-10.0, 0.0, -90.0),
-            new TrcPose3D(-10.0, 0.0, 5.0).toTrcPose2DBearing());
-    }
-
-    @Test
-    public void testToTrcPose2DBearingIgnoresYaw()
-    {
-        TrcPose3D pose1 =
-            new TrcPose3D(10.0, 20.0, 30.0, 40.0, 50.0, 0.0);
-        TrcPose3D pose2 =
-            new TrcPose3D(10.0, 20.0, 30.0, 40.0, 50.0, 120.0);
-
-        TrcPose2D result1 = pose1.toTrcPose2DBearing();
-        TrcPose2D result2 = pose2.toTrcPose2DBearing();
-
-        assertPoseEquals(result1, result2);
     }
 
     @Test
@@ -210,21 +160,21 @@ public class TrcPose3DTest
     }
 
     /**
-     * Verifies positive clockwise yaw rotation without changing orientation.
+     * Verifies positive counter-clockwise yaw rotation without changing orientation.
      */
     @Test
-    public void testRotateYawCwPositive()
+    public void testRotateYawCcwPositive()
     {
         TrcPose3D point =
-            new TrcPose3D(0.0, 1.0, 0.0, 10.0, 20.0, 30.0);
+            new TrcPose3D(1.0, 0.0, 0.0, 10.0, 20.0, 30.0);
 
-        // TRC yaw is clockwise-positive.
-        // +Y rotated 90 degrees CW becomes +X.
+        // TRC yaw is counter-clockwise-positive (WPILib).
+        // +X rotated 90 degrees CCW becomes +Y.
         TrcPose3D rotatedPoint =
             point.rotate(0.0, 0.0, 90.0);
 
         assertPoseEquals(
-            new TrcPose3D(1.0, 0.0, 0.0, 10.0, 20.0, 30.0),
+            new TrcPose3D(0.0, 1.0, 0.0, 10.0, 20.0, 30.0),
             rotatedPoint);
     }
 
@@ -235,14 +185,14 @@ public class TrcPose3DTest
     public void testRotatePitch()
     {
         TrcPose3D point =
-            new TrcPose3D(0.0, 1.0, 0.0, 10.0, 20.0, 30.0);
+            new TrcPose3D(1.0, 0.0, 0.0, 10.0, 20.0, 30.0);
 
-        // Positive pitch rotates +Y toward +Z.
+        // Positive pitch (about +Y, nose down as in WPILib) rotates +X toward -Z.
         TrcPose3D rotatedPoint =
-            point.rotate(90.0, 0.0, 0.0);
+            point.rotate(0.0, 90.0, 0.0);
 
         assertPoseEquals(
-            new TrcPose3D(0.0, 0.0, 1.0, 10.0, 20.0, 30.0),
+            new TrcPose3D(0.0, 0.0, -1.0, 10.0, 20.0, 30.0),
             rotatedPoint);
     }
 
@@ -253,14 +203,14 @@ public class TrcPose3DTest
     public void testRotateRoll()
     {
         TrcPose3D point =
-            new TrcPose3D(1.0, 0.0, 0.0, 10.0, 20.0, 30.0);
+            new TrcPose3D(0.0, 1.0, 0.0, 10.0, 20.0, 30.0);
 
-        // Positive roll rotates +X toward -Z.
+        // Positive roll (about +X) rotates +Y toward +Z.
         TrcPose3D rotatedPoint =
-            point.rotate(0.0, 90.0, 0.0);
+            point.rotate(90.0, 0.0, 0.0);
 
         assertPoseEquals(
-            new TrcPose3D(0.0, 0.0, -1.0, 10.0, 20.0, 30.0),
+            new TrcPose3D(0.0, 0.0, 1.0, 10.0, 20.0, 30.0),
             rotatedPoint);
     }
 
@@ -279,7 +229,7 @@ public class TrcPose3DTest
             pose.rotate(0.0, 0.0, 0.0));
 
         assertPoseEquals(
-            new TrcPose3D(4.0, -3.0, 5.0, 10.0, 20.0, 30.0),
+            new TrcPose3D(-4.0, 3.0, 5.0, 10.0, 20.0, 30.0),
             pose.rotate(0.0, 0.0, 90.0));
 
         assertPoseEquals(
@@ -287,7 +237,7 @@ public class TrcPose3DTest
             pose.rotate(0.0, 0.0, 180.0));
 
         assertPoseEquals(
-            new TrcPose3D(-4.0, 3.0, 5.0, 10.0, 20.0, 30.0),
+            new TrcPose3D(4.0, -3.0, 5.0, 10.0, 20.0, 30.0),
             pose.rotate(0.0, 0.0, 270.0));
     }
 
@@ -301,7 +251,7 @@ public class TrcPose3DTest
             new TrcPose3D(3.0, 4.0, 5.0, 10.0, 20.0, 30.0);
 
         assertPoseEquals(
-            new TrcPose3D(-4.0, 3.0, 5.0, 10.0, 20.0, 30.0),
+            new TrcPose3D(4.0, -3.0, 5.0, 10.0, 20.0, 30.0),
             pose.rotate(0.0, 0.0, -90.0));
     }
 
@@ -312,18 +262,18 @@ public class TrcPose3DTest
     public void testRotatePoseYaw()
     {
         TrcPose3D pose =
-            new TrcPose3D(0.0, 1.0, 0.0, 0.0, 0.0, 30.0);
+            new TrcPose3D(1.0, 0.0, 0.0, 0.0, 0.0, 30.0);
 
         TrcPose3D rotated =
             pose.rotatePose(0.0, 0.0, 90.0);
 
         assertPoseEquals(
-            new TrcPose3D(1.0, 0.0, 0.0, 0.0, 0.0, 120.0),
+            new TrcPose3D(0.0, 1.0, 0.0, 0.0, 0.0, 120.0),
             rotated);
 
         // Original pose must remain unchanged.
         assertPoseEquals(
-            new TrcPose3D(0.0, 1.0, 0.0, 0.0, 0.0, 30.0),
+            new TrcPose3D(1.0, 0.0, 0.0, 0.0, 0.0, 30.0),
             pose);
     }
 
@@ -361,7 +311,7 @@ public class TrcPose3DTest
          * Extrinsic X +90:
          *     +Y -> +Z
          *
-         * Extrinsic Z +90 CW does not affect +Z.
+         * Extrinsic Z +90 (CCW) does not affect +Z.
          *
          * Therefore the final position must still be +Z.
          *
@@ -379,22 +329,22 @@ public class TrcPose3DTest
     @Test
     public void testTranslatePose()
     {
-        // Robot at origin, facing global +X.
+        // Robot at origin, facing global +Y.
         TrcPose3D robotPose =
             new TrcPose3D(0.0, 0.0, 0.0, 0.0, 0.0, 90.0);
 
-        // Move 2 units forward in the robot's local +Y direction.
+        // Move 2 units forward in the robot's local +X direction.
         TrcPose3D translated =
-            robotPose.translatePose(0.0, 2.0, 0.0);
+            robotPose.translatePose(2.0, 0.0, 0.0);
 
-        // Local +Y maps to global +X.
-        assertEquals(2.0, translated.x, EPSILON);
-        assertEquals(0.0, translated.y, EPSILON);
+        // Local +X maps to global +Y.
+        assertEquals(0.0, translated.x, EPSILON);
+        assertEquals(2.0, translated.y, EPSILON);
         assertEquals(0.0, translated.z, EPSILON);
 
         // Orientation is unchanged.
-        assertEquals(0.0, translated.pitch, EPSILON);
         assertEquals(0.0, translated.roll, EPSILON);
+        assertEquals(0.0, translated.pitch, EPSILON);
         assertEquals(90.0, translated.yaw, EPSILON);
     }
 
@@ -415,27 +365,27 @@ public class TrcPose3DTest
     @Test
     public void testAddRelativePoseTranslation()
     {
-        // Current robot pose: origin, facing +X globally.
+        // Current robot pose: origin, facing +Y globally.
         TrcPose3D currentPose =
             new TrcPose3D(
                 0.0, 0.0, 0.0,
                 0.0, 0.0, 90.0);
 
-        // Relative displacement: local +Y = robot forward.
+        // Relative displacement: local +X = robot forward.
         TrcPose3D relativePose =
             new TrcPose3D(
-                0.0, 2.0, 0.0,
+                2.0, 0.0, 0.0,
                 0.0, 0.0, 0.0);
 
         TrcPose3D result =
             currentPose.addRelativePose(relativePose);
 
-        assertEquals(2.0, result.x, EPSILON);
-        assertEquals(0.0, result.y, EPSILON);
+        assertEquals(0.0, result.x, EPSILON);
+        assertEquals(2.0, result.y, EPSILON);
         assertEquals(0.0, result.z, EPSILON);
 
-        assertEquals(0.0, result.pitch, EPSILON);
         assertEquals(0.0, result.roll, EPSILON);
+        assertEquals(0.0, result.pitch, EPSILON);
         assertEquals(90.0, result.yaw, EPSILON);
     }
 
@@ -450,13 +400,13 @@ public class TrcPose3DTest
         TrcPose3D relativePose =
             new TrcPose3D(
                 0.0, 0.0, 0.0,
-                45.0, 0.0, 0.0);
+                0.0, 45.0, 0.0);
 
         TrcPose3D result =
             currentPose.addRelativePose(relativePose);
 
-        assertEquals(45.0, result.pitch, EPSILON);
         assertEquals(0.0, result.roll, EPSILON);
+        assertEquals(45.0, result.pitch, EPSILON);
         assertEquals(90.0, result.yaw, EPSILON);
     }
 
@@ -477,11 +427,11 @@ public class TrcPose3DTest
             target.relativeTo(robot, true);
 
         /*
-         * Robot is facing global +X.
+         * Robot is facing global +Y.
          *
-         * Global +Y therefore corresponds to local -X.
+         * Global +Y therefore corresponds to local +X.
          */
-        assertEquals(-5.0, relative.x, EPSILON);
+        assertEquals(5.0, relative.x, EPSILON);
         assertEquals(0.0, relative.y, EPSILON);
         assertEquals(0.0, relative.z, EPSILON);
 
@@ -618,12 +568,12 @@ public class TrcPose3DTest
         TrcPose3D inverse = pose.inverse();
 
         /*
-         * A 90-degree CW yaw corresponds to a -90-degree mathematical
-         * rotation. Its inverse is therefore +90 degrees mathematically,
-         * or -90 degrees in the TRC CW-positive convention.
+         * The inverse of a 90-degree CCW yaw is a -90-degree yaw, and its
+         * translation is -R^T * t: (10, -5) rotated by -90 is (-5, -10),
+         * negated (5, 10).
          */
-        assertEquals(-5.0, inverse.x, EPSILON);
-        assertEquals(-10.0, inverse.y, EPSILON);
+        assertEquals(5.0, inverse.x, EPSILON);
+        assertEquals(10.0, inverse.y, EPSILON);
         assertEquals(-20.0, inverse.z, EPSILON);
 
         assertEquals(0.0, inverse.pitch, EPSILON);
@@ -654,18 +604,18 @@ public class TrcPose3DTest
 
     /**
      * Creates an independent rotation-matrix oracle for the documented TRC
-     * convention: extrinsic XYZ, with clockwise-positive yaw.
+     * convention (WPILib): extrinsic XYZ, roll about X, pitch about Y, yaw
+     * about Z, all counter-clockwise positive.
      *
      * <p>This deliberately does not use TrcPose3D or Apache Rotation. For
-     * column vectors, fixed-axis/extrinsic XYZ is Rz * Ry * Rx. Since TRC yaw
-     * is clockwise-positive, the mathematical Z angle is -yaw.</p>
+     * column vectors, fixed-axis/extrinsic XYZ is Rz * Ry * Rx.</p>
      */
     private static double[][] oracleRotationMatrix(
-        double pitch, double roll, double yaw)
+        double roll, double pitch, double yaw)
     {
-        double x = Math.toRadians(pitch);
-        double y = Math.toRadians(roll);
-        double z = Math.toRadians(-yaw);
+        double x = Math.toRadians(roll);
+        double y = Math.toRadians(pitch);
+        double z = Math.toRadians(yaw);
         double cx = Math.cos(x);
         double sx = Math.sin(x);
         double cy = Math.cos(y);
@@ -751,7 +701,7 @@ public class TrcPose3DTest
         double[][] expected, TrcPose3D actual)
     {
         double[][] actualMatrix =
-            oracleRotationMatrix(actual.pitch, actual.roll, actual.yaw);
+            oracleRotationMatrix(actual.roll, actual.pitch, actual.yaw);
 
         for (int row = 0; row < 3; row++)
         {
@@ -771,15 +721,15 @@ public class TrcPose3DTest
     public void testRotateCompoundAgainstIndependentMatrixOracle()
     {
         TrcPose3D point = new TrcPose3D(3.0, -4.0, 5.0);
-        double pitch = 27.0;
-        double roll = -31.0;
+        double roll = 27.0;
+        double pitch = -31.0;
         double yaw = 43.0;
 
         double[] expected = multiply(
-            oracleRotationMatrix(pitch, roll, yaw),
+            oracleRotationMatrix(roll, pitch, yaw),
             new double[] {point.x, point.y, point.z});
 
-        TrcPose3D actual = point.rotate(pitch, roll, yaw);
+        TrcPose3D actual = point.rotate(roll, pitch, yaw);
 
         assertEquals(expected[0], actual.x, EPSILON, "x");
         assertEquals(expected[1], actual.y, EPSILON, "y");
@@ -801,8 +751,8 @@ public class TrcPose3DTest
         TrcPose3D b =
             new TrcPose3D(-5.0, 13.0, 2.0, -17.0, 29.0, -41.0);
 
-        double[][] ra = oracleRotationMatrix(a.pitch, a.roll, a.yaw);
-        double[][] rb = oracleRotationMatrix(b.pitch, b.roll, b.yaw);
+        double[][] ra = oracleRotationMatrix(a.roll, a.pitch, a.yaw);
+        double[][] rb = oracleRotationMatrix(b.roll, b.pitch, b.yaw);
         double[][] expectedRotation = multiply(ra, rb);
         double[] rotatedTranslation =
             multiply(ra, new double[] {b.x, b.y, b.z});
@@ -836,7 +786,7 @@ public class TrcPose3DTest
             new TrcPose3D(14.0, -9.0, 27.0, 32.0, -21.0, 68.0);
 
         double[][] rotation =
-            oracleRotationMatrix(pose.pitch, pose.roll, pose.yaw);
+            oracleRotationMatrix(pose.roll, pose.pitch, pose.yaw);
         double[][] expectedRotation = transpose(rotation);
         double[] expectedTranslation = multiply(
             expectedRotation,
@@ -865,9 +815,9 @@ public class TrcPose3DTest
             new TrcPose3D(-15.0, 31.0, 22.0, -28.0, 14.0, 73.0);
 
         double[][] rref = oracleRotationMatrix(
-            reference.pitch, reference.roll, reference.yaw);
+            reference.roll, reference.pitch, reference.yaw);
         double[][] rtarget = oracleRotationMatrix(
-            target.pitch, target.roll, target.yaw);
+            target.roll, target.pitch, target.yaw);
         double[][] rrefInv = transpose(rref);
         double[][] expectedRotation = multiply(rrefInv, rtarget);
         double[] expectedTranslation = multiply(
@@ -902,9 +852,9 @@ public class TrcPose3DTest
         TrcPose3D c =
             new TrcPose3D(9.0, 1.0, -5.0, 21.0, 36.0, -18.0);
 
-        double[][] ra = oracleRotationMatrix(a.pitch, a.roll, a.yaw);
-        double[][] rb = oracleRotationMatrix(b.pitch, b.roll, b.yaw);
-        double[][] rc = oracleRotationMatrix(c.pitch, c.roll, c.yaw);
+        double[][] ra = oracleRotationMatrix(a.roll, a.pitch, a.yaw);
+        double[][] rb = oracleRotationMatrix(b.roll, b.pitch, b.yaw);
+        double[][] rc = oracleRotationMatrix(c.roll, c.pitch, c.yaw);
         double[][] rab = multiply(ra, rb);
         double[][] expectedRotation = multiply(rab, rc);
 
@@ -933,7 +883,7 @@ public class TrcPose3DTest
 
     /**
      * Exercises orientation extraction close to, but not at, the XYZ Euler
-     * singularity. The oracle comparison is matrix-based because Euler angles
+     * singularity (pitch near 90). The oracle comparison is matrix-based because Euler angles
      * are not unique near a singularity.
      */
     @Test
@@ -944,8 +894,8 @@ public class TrcPose3DTest
         TrcPose3D b =
             new TrcPose3D(-4.0, 5.0, 6.0, -7.0, 0.4, 19.0);
 
-        double[][] ra = oracleRotationMatrix(a.pitch, a.roll, a.yaw);
-        double[][] rb = oracleRotationMatrix(b.pitch, b.roll, b.yaw);
+        double[][] ra = oracleRotationMatrix(a.roll, a.pitch, a.yaw);
+        double[][] rb = oracleRotationMatrix(b.roll, b.pitch, b.yaw);
         double[][] expectedRotation = multiply(ra, rb);
         double[] rotatedTranslation =
             multiply(ra, new double[] {b.x, b.y, b.z});

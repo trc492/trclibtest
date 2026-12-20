@@ -45,8 +45,8 @@ public class TrcVisionTest
         assertEquals(expected.x, actual.x, EPSILON);
         assertEquals(expected.y, actual.y, EPSILON);
         assertEquals(expected.z, actual.z, EPSILON);
-        assertEquals(expected.pitch, actual.pitch, EPSILON);
         assertEquals(expected.roll, actual.roll, EPSILON);
+        assertEquals(expected.pitch, actual.pitch, EPSILON);
         assertEquals(expected.yaw, actual.yaw, EPSILON);
     }
 
@@ -66,17 +66,18 @@ public class TrcVisionTest
                 CAM_X, CAM_Y, CAM_Z,
                 0.0, 0.0, 0.0);
 
+        // Target 24 inches in front of the camera (camera +X).
         TrcPose3D targetPoseCameraSpace =
             new TrcPose3D(
-                0.0, 24.0, 0.0,
+                24.0, 0.0, 0.0,
                 0.0, 0.0, 0.0);
 
         TrcPose3D result = cameraPose.addRelativePose(targetPoseCameraSpace);
 
         assertNotNull(result);
 
-        assertEquals(CAM_X, result.x, EPSILON);
-        assertEquals(CAM_Y + 24.0, result.y, EPSILON);
+        assertEquals(CAM_X + 24.0, result.x, EPSILON);
+        assertEquals(CAM_Y, result.y, EPSILON);
         assertEquals(CAM_Z, result.z, EPSILON);
 
         assertEquals(0.0, result.pitch, EPSILON);
@@ -92,16 +93,17 @@ public class TrcVisionTest
                 0.0, 0.0, 0.0,
                 0.0, 0.0, CAM_YAW);
 
+        // Target 50 inches in front of the camera (camera +X); the camera yaw is counter-clockwise positive.
         TrcPose3D targetPoseCameraSpace =
             new TrcPose3D(
-                0.0, 50.0, 0.0,
+                50.0, 0.0, 0.0,
                 0.0, 0.0, 0.0);
 
         TrcPose3D result = cameraPose.addRelativePose(targetPoseCameraSpace);
 
         double yawRad = Math.toRadians(CAM_YAW);
-        double expectedX = 50.0 * Math.sin(yawRad);
-        double expectedY = 50.0 * Math.cos(yawRad);
+        double expectedX = 50.0 * Math.cos(yawRad);
+        double expectedY = 50.0 * Math.sin(yawRad);
 
         assertEquals(expectedX, result.x, EPSILON);
         assertEquals(expectedY, result.y, EPSILON);
@@ -125,7 +127,7 @@ public class TrcVisionTest
                 5.0, 12.0, 7.0,
                 15.0, 25.0, 30.0);
 
-        TrcPose3D result = targetPoseCameraSpace.addRelativePose(targetPoseCameraSpace);
+        TrcPose3D result = cameraPose.addRelativePose(targetPoseCameraSpace);
 
         TrcPose3D recovered =
             result.relativeTo(cameraPose);
