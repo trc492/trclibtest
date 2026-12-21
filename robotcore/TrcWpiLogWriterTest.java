@@ -33,241 +33,151 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-
-import trclib.timer.TrcTimer;
 
 /**
- * This class implements JUnit tests for TrcWpiLogWriter. The files are read back with a small wpilog reader written
- * here from the WPILib data log format specification (allwpilib wpiutil/doc/datalog.adoc), independent of the
- * writer's code: it accepts every record header field length the format allows, not only the ones the writer uses.
+ * This class implements JUnit tests for TrcWpiLogWriter. The files are read back with WpiLogTestReader, written from
+ * the WPILib data log format specification independent of the writer's code.
  */
 public class TrcWpiLogWriterTest
 {
-    private static final String LOG_NAME = "Test";
-
     @TempDir
     Path tempDir;
 
     /**
-     * This class holds an entry read from a wpilog file.
-     */
-    private static class Entry
-    {
-        final String name;
-        final String type;
-        final String metadata;
-        final List<Long> timestamps = new ArrayList<>();
-        final List<Double> values = new ArrayList<>();
-
-        Entry(String name, String type, String metadata)
-        {
-            this.name = name;
-            this.type = type;
-            this.metadata = metadata;
-        }   //Entry
-    }   //class Entry
-
-    /**
-     * This class holds a wpilog file read back.
-     */
-    private static class WpiLog
-    {
-        int version;
-        String extraHeader;
-        final Map<String, Entry> entries = new HashMap<>();
-    }   //class WpiLog
-
-    /**
-     * This method reads an unsigned little-endian integer of the given length.
-     *
-     * @param buf specifies the buffer.
-     * @param length specifies the length in bytes (1 to 8).
-     * @return the value.
-     */
-    private static long readUInt(ByteBuffer buf, int length)
-    {
-        long value = 0;
-
-        for (int i = 0; i < length; i++)
-        {
-            value |= (buf.get() & 0xffL) << (8*i);
-        }
-
-        return value;
-    }   //readUInt
-
-    /**
-     * This method reads a length-prefixed (uint32) UTF-8 string.
-     *
-     * @param buf specifies the buffer.
-     * @return the string.
-     */
-    private static String readString(ByteBuffer buf)
-    {
-        byte[] bytes = new byte[(int) readUInt(buf, 4)];
-
-        buf.get(bytes);
-        return new String(bytes, StandardCharsets.UTF_8);
-    }   //readString
-
-    /**
-     * This method reads a wpilog file: header, start control records and "double" data records.
-     *
-     * @param file specifies the file.
-     * @return the log read back.
-     * @throws IOException if the file can't be read.
-     */
-    private static WpiLog readLog(File file) throws IOException
-    {
-        ByteBuffer buf = ByteBuffer.wrap(Files.readAllBytes(file.toPath())).order(ByteOrder.LITTLE_ENDIAN);
-        WpiLog log = new WpiLog();
-        Map<Long, Entry> byId = new HashMap<>();
-        byte[] magic = new byte[6];
-
-        buf.get(magic);
-        assertEquals("WPILOG", new String(magic, StandardCharsets.US_ASCII), "magic");
-        log.version = (int) readUInt(buf, 2);
-        log.extraHeader = readString(buf);
-
-        while (buf.hasRemaining())
-        {
-            int header = buf.get() & 0xff;
-            long entryId = readUInt(buf, (header & 0x3) + 1);
-            int payloadSize = (int) readUInt(buf, ((header >> 2) & 0x3) + 1);
-            long timestamp = readUInt(buf, ((header >> 4) & 0x7) + 1);
-            ByteBuffer payload = buf.slice().order(ByteOrder.LITTLE_ENDIAN);
-
-            payload.limit(payloadSize);
-            buf.position(buf.position() + payloadSize);
-            if (entryId == 0)
-            {
-                // Control record: 0 = start, 1 = finish, 2 = set metadata.
-                if (payload.get() == 0)
-                {
-                    long id = readUInt(payload, 4);
-                    Entry entry = new Entry(readString(payload), readString(payload), readString(payload));
-                    byId.put(id, entry);
-                    log.entries.put(entry.name, entry);
-                }
-            }
-            else
-            {
-                Entry entry = byId.get(entryId);
-                assertEquals("double", entry.type, "data record type");
-                assertEquals(8, payloadSize, "double payload size");
-                entry.timestamps.add(timestamp);
-                entry.values.add(payload.getDouble());
-            }
-        }
-
-        return log;
-    }   //readLog
-
-    /**
-     * Verifies the file header and the entries: one per column plus the mode time, with names, type and units.
+     * Verifies the file header and the entry start records: IDs from 1, names, types and metadata.
      */
     @Test
     public void testHeaderAndEntries() throws IOException
     {
         File file = tempDir.resolve("entries.wpilog").toFile();
-        TrcWpiLogWriter writer = new TrcWpiLogWriter("test", file.getPath(), LOG_NAME);
+        TrcWpiLogWriter writer = new TrcWpiLogWriter("test", file.getPath());
 
-        writer.begin(new String[] {"rpm", "angle", "count"}, new String[] {"rpm", "deg", null});
+        assertTrue(writer.open("TRC test"));
+        assertTrue(writer.isOpen());
+        assertEquals(1, writer.startEntry("A/rpm", TrcWpiLogWriter.TYPE_DOUBLE, "{\"unit\":\"rpm\"}", 0));
+        assertEquals(2, writer.startEntry("A/on", TrcWpiLogWriter.TYPE_BOOLEAN, "", 0));
+        assertEquals(3, writer.startEntry("A/state", TrcWpiLogWriter.TYPE_STRING, "", 0));
         writer.close();
+        assertFalse(writer.isOpen());
 
-        WpiLog log = readLog(file);
+        WpiLogTestReader log = new WpiLogTestReader(file);
         assertEquals(0x0100, log.version, "version 1.0");
-        assertTrue(log.extraHeader.startsWith("TRC " + LOG_NAME), "extra header");
-        assertEquals(4, log.entries.size());
-        assertEquals("{\"unit\":\"rpm\"}", log.entries.get(LOG_NAME + "/rpm").metadata);
-        assertEquals("{\"unit\":\"deg\"}", log.entries.get(LOG_NAME + "/angle").metadata);
-        assertEquals("", log.entries.get(LOG_NAME + "/count").metadata);
-        assertEquals("{\"unit\":\"s\"}", log.entries.get(LOG_NAME + "/modeTime").metadata);
-        for (Entry entry: log.entries.values())
-        {
-            assertEquals("double", entry.type);
-            assertTrue(entry.values.isEmpty());
-        }
+        assertEquals("TRC test", log.extraHeader);
+        assertEquals(3, log.entries.size());
+        assertEquals("double", log.entries.get("A/rpm").type);
+        assertEquals("{\"unit\":\"rpm\"}", log.entries.get("A/rpm").metadata);
+        assertEquals("boolean", log.entries.get("A/on").type);
+        assertEquals("string", log.entries.get("A/state").type);
+        assertEquals("", log.entries.get("A/state").metadata);
     }   //testHeaderAndEntries
 
     /**
-     * Verifies the values and timestamps of appended samples: the timestamps are in microseconds and keep the sample
-     * spacing, and the mode time entry follows the sample times.
+     * Verifies the values and timestamps of every value type.
      */
     @Test
-    public void testValuesAndTimestamps() throws IOException
+    public void testAllTypes() throws IOException
     {
-        File file = tempDir.resolve("values.wpilog").toFile();
-        TrcWpiLogWriter writer = new TrcWpiLogWriter("test", file.getPath(), LOG_NAME);
-        double[] values = new double[2];
-        int numSamples = 500;
+        File file = tempDir.resolve("types.wpilog").toFile();
+        TrcWpiLogWriter writer = new TrcWpiLogWriter("test", file.getPath());
 
-        writer.begin(new String[] {"a", "b"}, null);
-        double t0 = TrcTimer.getCurrentTime();
-        for (int i = 0; i < numSamples; i++)
-        {
-            values[0] = i*1.5;
-            values[1] = -i*0.25;
-            writer.append(t0 + i*0.02, values);
-        }
+        writer.open("TRC test");
+        int d = writer.startEntry("d", TrcWpiLogWriter.TYPE_DOUBLE, "", 10);
+        int b = writer.startEntry("b", TrcWpiLogWriter.TYPE_BOOLEAN, "", 10);
+        int s = writer.startEntry("s", TrcWpiLogWriter.TYPE_STRING, "", 10);
+        int a = writer.startEntry("a", TrcWpiLogWriter.TYPE_DOUBLE_ARRAY, "", 10);
+        writer.appendDouble(d, 100, 1.25);
+        writer.appendDouble(d, 200, -3.5);
+        writer.appendBoolean(b, 150, true);
+        writer.appendBoolean(b, 250, false);
+        writer.appendString(s, 300, "Shooting");
+        // Only the first count values of the array are written.
+        writer.appendDoubles(a, 400, new double[] {1.0, 2.0, 3.0, 99.0}, 3);
         writer.close();
 
-        WpiLog log = readLog(file);
-        Entry a = log.entries.get(LOG_NAME + "/a");
-        Entry b = log.entries.get(LOG_NAME + "/b");
-        Entry modeTime = log.entries.get(LOG_NAME + "/modeTime");
-        assertEquals(numSamples, a.values.size());
-        assertEquals(numSamples, b.values.size());
-        assertEquals(numSamples, modeTime.values.size());
-        for (int i = 0; i < numSamples; i++)
-        {
-            assertEquals(i*1.5, a.values.get(i), 0.0, "a[" + i + "]");
-            assertEquals(-i*0.25, b.values.get(i), 0.0, "b[" + i + "]");
-            assertEquals(i*20000L, a.timestamps.get(i) - a.timestamps.get(0), 1.0, "timestamp[" + i + "]");
-            assertEquals(a.timestamps.get(i), b.timestamps.get(i), "same timestamp for all columns");
-            assertEquals(i*0.02, modeTime.values.get(i) - modeTime.values.get(0), 1.0e-6, "modeTime[" + i + "]");
-        }
-    }   //testValuesAndTimestamps
+        WpiLogTestReader log = new WpiLogTestReader(file);
+        WpiLogTestReader.Entry dEntry = log.entries.get("d");
+        assertEquals(2, dEntry.payloads.size());
+        assertEquals(1.25, dEntry.getDouble(0), 0.0);
+        assertEquals(-3.5, dEntry.getDouble(1), 0.0);
+        assertEquals(100L, dEntry.timestamps.get(0));
+        assertEquals(200L, dEntry.timestamps.get(1));
+        WpiLogTestReader.Entry bEntry = log.entries.get("b");
+        assertArrayEquals(new byte[] {1}, bEntry.payloads.get(0));
+        assertArrayEquals(new byte[] {0}, bEntry.payloads.get(1));
+        assertEquals("Shooting", log.entries.get("s").getString(0));
+        assertEquals(300L, log.entries.get("s").timestamps.get(0));
+        assertArrayEquals(new double[] {1.0, 2.0, 3.0}, log.entries.get("a").getDoubles(0), 0.0);
+    }   //testAllTypes
 
     /**
-     * Verifies that a long recording grows the buffer without losing samples (flush period longer than the run).
+     * Verifies that a struct schema is written once, as an entry "/.schema/struct:<name>" of type "structschema"
+     * holding the schema text.
+     */
+    @Test
+    public void testStructSchemaOnce() throws IOException
+    {
+        File file = tempDir.resolve("schema.wpilog").toFile();
+        TrcWpiLogWriter writer = new TrcWpiLogWriter("test", file.getPath());
+
+        writer.open("TRC test");
+        writer.addStructSchema("Translation2d", "double x;double y", 0);
+        writer.addStructSchema("Translation2d", "double x;double y", 5);
+        writer.close();
+
+        WpiLogTestReader log = new WpiLogTestReader(file);
+        WpiLogTestReader.Entry schema = log.entries.get("/.schema/struct:Translation2d");
+        assertEquals(1, log.entries.size());
+        assertEquals("structschema", schema.type);
+        assertEquals(1, schema.payloads.size(), "schema written once");
+        assertEquals("double x;double y", schema.getString(0));
+    }   //testStructSchemaOnce
+
+    /**
+     * Verifies that entries can be started after other entries have data (the format allows start records anywhere).
+     */
+    @Test
+    public void testEntryStartedMidFile() throws IOException
+    {
+        File file = tempDir.resolve("midfile.wpilog").toFile();
+        TrcWpiLogWriter writer = new TrcWpiLogWriter("test", file.getPath());
+
+        writer.open("TRC test");
+        int first = writer.startEntry("first", TrcWpiLogWriter.TYPE_DOUBLE, "", 0);
+        writer.appendDouble(first, 10, 1.0);
+        int second = writer.startEntry("second", TrcWpiLogWriter.TYPE_DOUBLE, "", 20);
+        writer.appendDouble(second, 30, 2.0);
+        writer.appendDouble(first, 40, 3.0);
+        writer.close();
+
+        WpiLogTestReader log = new WpiLogTestReader(file);
+        assertEquals(2, log.entries.get("first").payloads.size());
+        assertEquals(3.0, log.entries.get("first").getDouble(1), 0.0);
+        assertEquals(2.0, log.entries.get("second").getDouble(0), 0.0);
+        assertTrue(log.entries.get("second").startRecordIndex > log.entries.get("first").startRecordIndex);
+    }   //testEntryStartedMidFile
+
+    /**
+     * Verifies that a long recording grows the buffer without losing records (flush period longer than the run).
      */
     @Test
     public void testBufferGrowth() throws IOException
     {
         File file = tempDir.resolve("growth.wpilog").toFile();
-        TrcWpiLogWriter writer = new TrcWpiLogWriter("test", file.getPath(), LOG_NAME, 10.0);
-        double[] values = new double[8];
-        int numSamples = 5000;
-        double t0 = TrcTimer.getCurrentTime();
+        TrcWpiLogWriter writer = new TrcWpiLogWriter("test", file.getPath(), 10.0);
+        int numRecords = 40000;
 
-        writer.begin(new String[] {"c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"}, null);
-        for (int i = 0; i < numSamples; i++)
+        writer.open("TRC test");
+        int id = writer.startEntry("x", TrcWpiLogWriter.TYPE_DOUBLE, "", 0);
+        for (int i = 0; i < numRecords; i++)
         {
-            for (int j = 0; j < values.length; j++)
-            {
-                values[j] = i*10 + j;
-            }
-            writer.append(t0 + i*0.001, values);
+            writer.appendDouble(id, i, i);
         }
         writer.close();
 
-        WpiLog log = readLog(file);
-        for (int j = 0; j < values.length; j++)
-        {
-            Entry entry = log.entries.get(LOG_NAME + "/c" + j);
-            assertEquals(numSamples, entry.values.size(), "c" + j);
-            assertEquals((numSamples - 1)*10.0 + j, entry.values.get(numSamples - 1), 0.0, "last c" + j);
-        }
+        WpiLogTestReader.Entry entry = new WpiLogTestReader(file).entries.get("x");
+        assertEquals(numRecords, entry.payloads.size());
+        assertEquals(numRecords - 1.0, entry.getDouble(numRecords - 1), 0.0);
     }   //testBufferGrowth
 
     /**
@@ -277,54 +187,73 @@ public class TrcWpiLogWriterTest
     public void testFlushWithoutClose() throws Exception
     {
         File file = tempDir.resolve("flush.wpilog").toFile();
-        TrcWpiLogWriter writer = new TrcWpiLogWriter("test", file.getPath(), LOG_NAME, 0.05);
-        double t0 = TrcTimer.getCurrentTime();
+        TrcWpiLogWriter writer = new TrcWpiLogWriter("test", file.getPath(), 0.05);
 
-        writer.begin(new String[] {"x"}, null);
+        writer.open("TRC test");
+        int id = writer.startEntry("x", TrcWpiLogWriter.TYPE_DOUBLE, "", 0);
         for (int i = 0; i < 100; i++)
         {
-            writer.append(t0 + i*0.01, new double[] {i});
+            writer.appendDouble(id, i, i);
         }
         Thread.sleep(300);
 
-        WpiLog log = readLog(file);
-        assertEquals(100, log.entries.get(LOG_NAME + "/x").values.size(), "samples on disk before close");
+        assertEquals(100, new WpiLogTestReader(file).entries.get("x").payloads.size(), "records on disk before close");
         writer.close();
     }   //testFlushWithoutClose
 
     /**
-     * Verifies that appending after close and closing twice have no effect, and that begin can't be called twice.
+     * Verifies the open and close rules: open only once, nothing written after close, closing twice has no effect,
+     * and no entry can be started after close.
      */
     @Test
-    public void testCloseAndBeginRules() throws IOException
+    public void testOpenAndCloseRules() throws IOException
     {
         File file = tempDir.resolve("rules.wpilog").toFile();
-        TrcWpiLogWriter writer = new TrcWpiLogWriter("test", file.getPath(), LOG_NAME);
+        TrcWpiLogWriter writer = new TrcWpiLogWriter("test", file.getPath());
 
-        writer.begin(new String[] {"x"}, null);
-        assertThrows(IllegalStateException.class, () -> writer.begin(new String[] {"x"}, null));
-        writer.append(TrcTimer.getCurrentTime(), new double[] {1.0});
+        writer.open("TRC test");
+        assertThrows(IllegalStateException.class, () -> writer.open("again"));
+        int id = writer.startEntry("x", TrcWpiLogWriter.TYPE_DOUBLE, "", 0);
+        writer.appendDouble(id, 1, 1.0);
         writer.close();
         long size = file.length();
-        writer.append(TrcTimer.getCurrentTime(), new double[] {2.0});
+        writer.appendDouble(id, 2, 2.0);
+        assertEquals(0, writer.startEntry("y", TrcWpiLogWriter.TYPE_DOUBLE, "", 3));
         writer.close();
 
         assertEquals(size, file.length(), "nothing written after close");
-        assertArrayEquals(
-            new Object[] {1.0}, readLog(file).entries.get(LOG_NAME + "/x").values.toArray(), "only the first sample");
-    }   //testCloseAndBeginRules
+        assertEquals(1, new WpiLogTestReader(file).entries.get("x").payloads.size(), "only the first value");
+    }   //testOpenAndCloseRules
 
     /**
-     * Verifies that a file that can't be created doesn't throw: the writer drops the data.
+     * Verifies that a writer closed before it was opened stays unusable: open throws and no file is created.
+     */
+    @Test
+    public void testCloseBeforeOpen()
+    {
+        File file = tempDir.resolve("never.wpilog").toFile();
+        TrcWpiLogWriter writer = new TrcWpiLogWriter("test", file.getPath());
+
+        writer.close();
+        assertFalse(writer.isOpen());
+        assertThrows(IllegalStateException.class, () -> writer.open("TRC test"));
+        assertEquals(0, writer.startEntry("x", TrcWpiLogWriter.TYPE_DOUBLE, "", 0));
+        assertFalse(file.exists(), "no file created");
+    }   //testCloseBeforeOpen
+
+    /**
+     * Verifies that a file that can't be created doesn't throw: open returns false and the writer drops the data.
      */
     @Test
     public void testUnwritablePath()
     {
         File file = tempDir.resolve("no_such_folder").resolve("x.wpilog").toFile();
-        TrcWpiLogWriter writer = new TrcWpiLogWriter("test", file.getPath(), LOG_NAME);
+        TrcWpiLogWriter writer = new TrcWpiLogWriter("test", file.getPath());
 
-        writer.begin(new String[] {"x"}, null);
-        writer.append(TrcTimer.getCurrentTime(), new double[] {1.0});
+        assertFalse(writer.open("TRC test"));
+        assertFalse(writer.isOpen());
+        assertEquals(0, writer.startEntry("x", TrcWpiLogWriter.TYPE_DOUBLE, "", 0));
+        writer.appendDouble(1, 1, 1.0);
         writer.close();
         assertFalse(file.exists());
     }   //testUnwritablePath
@@ -335,7 +264,7 @@ public class TrcWpiLogWriterTest
     @Test
     public void testInvalidFlushPeriod()
     {
-        assertThrows(IllegalArgumentException.class, () -> new TrcWpiLogWriter("test", "x.wpilog", LOG_NAME, 0.0));
+        assertThrows(IllegalArgumentException.class, () -> new TrcWpiLogWriter("test", "x.wpilog", 0.0));
     }   //testInvalidFlushPeriod
 
 }   //class TrcWpiLogWriterTest
