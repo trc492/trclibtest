@@ -178,4 +178,74 @@ public class TrcMotorModelTest
         assertThrows(IllegalStateException.class, () -> withGravity.add(1.0, 0.0, 1.0));
     }   //gravityMismatch
 
+    /**
+     * This method checks a motion profile against the effort budget: along the profile (at the given gravity
+     * factor), the model's u = kS*sign(v) + kV*v + kA*a + kG*g stays within the budget in both signs.
+     *
+     * @param fit specifies the model.
+     * @param profile specifies the profile, already started.
+     * @param g specifies the gravity factor.
+     * @param budget specifies the effort budget.
+     */
+    private static void checkWithinBudget(TrcMotorModel.Fit fit, TrcTrapezoidProfile profile, double g, double budget)
+    {
+        for (double t = 0.0005; t < profile.getTotalTime(); t += 0.001)
+        {
+            double v = profile.getVelocity(t);
+            double u = fit.kS*Math.signum(v) + fit.kV*v + fit.kA*profile.getAcceleration(t) + fit.kG*g;
+            assertTrue(Math.abs(u) <= budget + 1.0e-6, "u=" + u + " at t=" + t);
+        }
+    }   //checkWithinBudget
+
+    /**
+     * This method tests the motion profile limits: the values for a mechanism without gravity (symmetric directions,
+     * deceleration helped by friction), an elevator (faster down than up) and an arm (worst gravity over its range),
+     * that profiles with them stay within the effort budget, and null when the budget can't move the mechanism.
+     */
+    @Test
+    public void profileLimits()
+    {
+        double budget = 8.0;
+        TrcMotorModel.Fit noGravity = new TrcMotorModel.Fit(KS, KV, KA, 0.0, 1.0, 0.0, 100);
+        TrcMotorModel.ProfileLimits limits = TrcMotorModel.profileLimits(noGravity, budget, 0.0, 0.0, 0.75);
+
+        assertNotNull(limits);
+        assertEquals(0.75*(budget - KS)/KV, limits.maxVelocity, 1.0e-9);
+        assertEquals(0.25*(budget - KS)/KA, limits.maxAcceleration, 1.0e-9);
+        assertEquals((budget + KS)/KA, limits.maxDeceleration, 1.0e-9);
+        assertEquals(limits.maxVelocity, limits.negMaxVelocity, 1.0e-9);
+        assertEquals(limits.maxDeceleration, limits.negMaxDeceleration, 1.0e-9);
+
+        TrcMotorModel.Fit elevator = new TrcMotorModel.Fit(KS, KV, KA, KG, 1.0, 0.0, 100);
+        limits = TrcMotorModel.profileLimits(elevator, budget, 1.0, 1.0, 0.75);
+        assertNotNull(limits);
+        assertEquals(0.75*(budget - KS - KG)/KV, limits.maxVelocity, 1.0e-9);
+        assertEquals(0.75*(budget - KS + KG)/KV, limits.negMaxVelocity, 1.0e-9);
+        assertEquals((budget + KS + KG)/KA, limits.maxDeceleration, 1.0e-9);
+        assertEquals((budget + KS - KG)/KA, limits.negMaxDeceleration, 1.0e-9);
+        assertTrue(limits.negMaxVelocity > limits.maxVelocity);
+        TrcTrapezoidProfile profile = limits.createProfile();
+        profile.start(0.0, 0.0, 300.0);
+        checkWithinBudget(elevator, profile, 1.0, budget);
+        profile.start(300.0, 0.0, 0.0);
+        checkWithinBudget(elevator, profile, 1.0, budget);
+
+        // Arm over a range that includes horizontal: g from cos(60) to 1, each limit at its worst g.
+        TrcMotorModel.Fit arm = new TrcMotorModel.Fit(KS, KV, KA, KG, 1.0, 0.0, 100);
+        limits = TrcMotorModel.profileLimits(arm, budget, 0.5, 1.0, 0.75);
+        assertNotNull(limits);
+        profile = limits.createProfile();
+        for (double g: new double[] {0.5, 1.0})
+        {
+            profile.start(0.0, 0.0, 300.0);
+            checkWithinBudget(arm, profile, g, budget);
+            profile.start(300.0, 0.0, 0.0);
+            checkWithinBudget(arm, profile, g, budget);
+        }
+
+        assertNull(TrcMotorModel.profileLimits(elevator, KS + KG, 1.0, 1.0, 0.75));
+        assertNull(TrcMotorModel.profileLimits(new TrcMotorModel.Fit(KS, KV, 0.0, 0.0, 1.0, 0.0, 100), budget,
+                                               0.0, 0.0, 0.75));
+    }   //profileLimits
+
 }   //class TrcMotorModelTest
